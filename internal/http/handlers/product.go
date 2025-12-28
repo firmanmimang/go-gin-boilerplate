@@ -29,7 +29,7 @@ func RegisterProductRoutes(router *gin.RouterGroup, service product.Service) {
 func (h *ProductHandler) Create(ctx *gin.Context) {
 	var req dto.CreateProductRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse{Message: "invalid request"})
+		handleValidationError(ctx, err)
 		return
 	}
 

@@ -9,6 +9,7 @@ import (
 
 	"go-gin-boilerplate/internal/domain/auth"
 	"go-gin-boilerplate/internal/domain/user"
+	"go-gin-boilerplate/internal/config"
 	"go-gin-boilerplate/internal/http/dto"
 )
 
@@ -18,9 +19,9 @@ type AuthHandler struct {
 	jwtSecret      []byte
 }
 
-const (
-	accessTokenTTL  = time.Hour
-	refreshTokenTTL = 7 * 24 * time.Hour
+var (
+	accessTokenTTL  = config.DurationEnv("ACCESS_TOKEN_TTL", time.Hour)
+	refreshTokenTTL = config.DurationEnv("REFRESH_TOKEN_TTL", 7*24*time.Hour)
 )
 
 func NewAuthHandler(service user.Service, refreshRepo auth.Repository, jwtSecret string) *AuthHandler {
@@ -41,7 +42,7 @@ func RegisterAuthRoutes(router *gin.RouterGroup, service user.Service, refreshRe
 func (h *AuthHandler) Login(ctx *gin.Context) {
 	var req dto.LoginRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse{Message: "invalid request"})
+		handleValidationError(ctx, err)
 		return
 	}
 
@@ -51,13 +52,13 @@ func (h *AuthHandler) Login(ctx *gin.Context) {
 		return
 	}
 
-	accessToken, err := h.signToken(authenticatedUser, "access", accessTokenTTL)
+	accessToken, err := signToken(h.jwtSecret, authenticatedUser, "access", accessTokenTTL)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse{Message: "failed to sign token"})
 		return
 	}
 
-	refreshToken, err := h.signToken(authenticatedUser, "refresh", refreshTokenTTL)
+	refreshToken, err := signToken(h.jwtSecret, authenticatedUser, "refresh", refreshTokenTTL)
 	if err != nil {
 		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse{Message: "failed to sign token"})
 		return
@@ -67,6 +68,8 @@ func (h *AuthHandler) Login(ctx *gin.Context) {
 		Token:     refreshToken,
 		UserID:    authenticatedUser.ID,
 		ExpiresAt: time.Now().Add(refreshTokenTTL),
+		UserAgent: ctx.GetHeader("User-Agent"),
+		Location:  ctx.ClientIP(),
 	}); err != nil {
 		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse{Message: "failed to store refresh token"})
 		return
@@ -81,7 +84,7 @@ func (h *AuthHandler) Login(ctx *gin.Context) {
 func (h *AuthHandler) Register(ctx *gin.Context) {
 	var req dto.CreateUserRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse{Message: "invalid request"})
+		handleValidationError(ctx, err)
 		return
 	}
 
@@ -97,7 +100,7 @@ func (h *AuthHandler) Register(ctx *gin.Context) {
 func (h *AuthHandler) Refresh(ctx *gin.Context) {
 	var req dto.RefreshRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse{Message: "invalid request"})
+		handleValidationError(ctx, err)
 		return
 	}
 
@@ -140,7 +143,7 @@ func (h *AuthHandler) Refresh(ctx *gin.Context) {
 		return
 	}
 
-	accessToken, err := h.signToken(&user.User{
+	accessToken, err := signToken(h.jwtSecret, &user.User{
 		ID:    foundUser.ID,
 		Email: foundUser.Email,
 	}, "access", accessTokenTTL)
@@ -149,7 +152,7 @@ func (h *AuthHandler) Refresh(ctx *gin.Context) {
 		return
 	}
 
-	newRefreshToken, err := h.signToken(&user.User{
+	newRefreshToken, err := signToken(h.jwtSecret, &user.User{
 		ID:    foundUser.ID,
 		Email: foundUser.Email,
 	}, "refresh", refreshTokenTTL)
@@ -167,6 +170,8 @@ func (h *AuthHandler) Refresh(ctx *gin.Context) {
 		Token:     newRefreshToken,
 		UserID:    storedToken.UserID,
 		ExpiresAt: time.Now().Add(refreshTokenTTL),
+		UserAgent: ctx.GetHeader("User-Agent"),
+		Location:  ctx.ClientIP(),
 	}); err != nil {
 		ctx.JSON(http.StatusInternalServerError, dto.ErrorResponse{Message: "failed to store refresh token"})
 		return
@@ -176,15 +181,4 @@ func (h *AuthHandler) Refresh(ctx *gin.Context) {
 		AccessToken:  accessToken,
 		RefreshToken: newRefreshToken,
 	})
-}
-
-func (h *AuthHandler) signToken(u *user.User, tokenType string, ttl time.Duration) (string, error) {
-	claims := jwt.MapClaims{
-		"sub":   u.ID,
-		"email": u.Email,
-		"typ":   tokenType,
-		"exp":   time.Now().Add(ttl).Unix(),
-	}
-	token := jwt.NewWithClaims(jwt.SigningMethodHS256, claims)
-	return token.SignedString(h.jwtSecret)
 }

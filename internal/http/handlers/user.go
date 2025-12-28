@@ -28,7 +28,7 @@ func RegisterUserRoutes(router *gin.RouterGroup, service user.Service) {
 func (h *UserHandler) Create(ctx *gin.Context) {
 	var req dto.CreateUserRequest
 	if err := ctx.ShouldBindJSON(&req); err != nil {
-		ctx.JSON(http.StatusBadRequest, dto.ErrorResponse{Message: "invalid request"})
+		handleValidationError(ctx, err)
 		return
 	}
 

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"log"
 	"os"
 
 	"github.com/gin-gonic/gin"
@@ -22,8 +23,14 @@ type App struct {
 }
 
 func New() (*App, error) {
+	driver := os.Getenv("DATABASE_DRIVER")
+	log.Printf("%s", driver)
+	if driver == "" {
+		driver = "sqlite"
+	}
+
 	dsn := os.Getenv("DATABASE_DSN")
-	if dsn == "" {
+	if dsn == "" && driver == "sqlite" {
 		dsn = "file::memory:?cache=shared"
 	}
 
@@ -32,7 +39,7 @@ func New() (*App, error) {
 		jwtSecret = "dev-secret"
 	}
 
-	database, err := db.New(dsn)
+	database, err := db.New(driver, dsn)
 	if err != nil {
 		return nil, err
 	}

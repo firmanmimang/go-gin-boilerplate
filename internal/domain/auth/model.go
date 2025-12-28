@@ -8,5 +8,7 @@ type RefreshToken struct {
 	UserID    uint       `gorm:"index"`
 	ExpiresAt time.Time  `gorm:"index"`
 	RevokedAt *time.Time `gorm:"index"`
+	UserAgent string     `gorm:"size:512"`
+	Location  string     `gorm:"size:128"`
 	CreatedAt time.Time
 }
