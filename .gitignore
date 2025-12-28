@@ -1,0 +1,12 @@
+.env
+/data/
+*.db
+*.sqlite
+*.sqlite3
+*.log
+.DS_Store
+dist/
+bin/
+tmp/
+*.test
+coverage.out
